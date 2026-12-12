@@ -109,14 +109,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
             <Input
               id="login-password"
-              label="Password"
+              label="Passphrase (Prototype)"
               type="password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
                 setError('');
               }}
-              placeholder="Enter password (campus123)"
+              placeholder="Enter any passphrase for demo login"
             />
 
             {error && (

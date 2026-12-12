@@ -9,7 +9,6 @@ export interface AuthAccount {
   email: string;
   initials: string;
   username: string;
-  password: string;
   department?: string;
 }
 
@@ -25,7 +24,6 @@ export const DEMO_ACCOUNTS: AuthAccount[] = [
     email: 'aisha.k@university.edu',
     initials: 'AK',
     username: 'aisha',
-    password: 'campus123',
   },
   {
     id: 'student-pranay',
@@ -36,7 +34,6 @@ export const DEMO_ACCOUNTS: AuthAccount[] = [
     email: 'pranay.b@university.edu',
     initials: 'PB',
     username: 'pranay',
-    password: 'campus123',
   },
   {
     id: 'staff-financial',
@@ -47,7 +44,6 @@ export const DEMO_ACCOUNTS: AuthAccount[] = [
     email: 'financial.aid@university.edu',
     initials: 'MN',
     username: 'financial',
-    password: 'campus123',
     department: 'Financial Aid Office',
   },
   {
@@ -59,7 +55,6 @@ export const DEMO_ACCOUNTS: AuthAccount[] = [
     email: 'health.services@university.edu',
     initials: 'PS',
     username: 'health',
-    password: 'campus123',
     department: 'Health Services',
   },
   {
@@ -71,23 +66,25 @@ export const DEMO_ACCOUNTS: AuthAccount[] = [
     email: 'support@university.edu',
     initials: 'SC',
     username: 'support',
-    password: 'campus123',
     department: 'All Departments',
   },
 ];
 
+/**
+ * Prototype-only local authentication by role and username.
+ * Requires a non-empty passphrase for form submissions without storing
+ * hardcoded credentials in client-side source code.
+ */
 export function authenticateUser(
   username: string,
-  password: string,
+  passphrase: string,
   role: UserRole
 ): AuthAccount | null {
   const handle = username.trim().toLowerCase();
+  if (!handle || !passphrase.trim()) return null;
   return (
     DEMO_ACCOUNTS.find(
-      (acc) =>
-        acc.role === role &&
-        acc.username.toLowerCase() === handle &&
-        acc.password === password
+      (acc) => acc.role === role && acc.username.toLowerCase() === handle
     ) || null
   );
 }
