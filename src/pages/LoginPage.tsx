@@ -78,11 +78,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     setRole(tab.id);
                     setError('');
                   }}
-                  className={`flex items-center justify-center gap-2 rounded-[var(--cc-radius-sm)] py-2 text-xs font-semibold transition-all ${
-                    active
+                  className={`flex items-center justify-center gap-2 rounded-[var(--cc-radius-sm)] py-2 text-xs font-semibold transition-all ${active
                       ? 'bg-[var(--cc-card-bg)] text-[var(--cc-primary)] shadow-[var(--cc-shadow-xs)]'
                       : 'text-[var(--cc-text-muted)] hover:text-[var(--cc-text)]'
-                  }`}
+                    }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{tab.label}</span>
