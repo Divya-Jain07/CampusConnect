@@ -1,0 +1,79 @@
+:root {
+  /* CampusConnect Brand Palette */
+  --cc-forest: #153D35;
+  --cc-pine: #102E28;
+  --cc-sage: #A9B9A7;
+  --cc-soft-sage: #E8EEE6;
+  --cc-ivory: #F7F6F1;
+  --cc-white: #FFFFFF;
+  --cc-charcoal: #242B29;
+  --cc-muted-grey: #777F7B;
+  --cc-terracotta: #C98268;
+  --cc-light-terracotta: #F4E7E1;
+
+  /* Semantic Colours */
+  --cc-success: #367A59;
+  --cc-success-bg: #E8F2EC;
+  --cc-warning: #C18A42;
+  --cc-warning-bg: #F9F1E4;
+  --cc-danger: #BC5A50;
+  --cc-danger-bg: #F9ECEA;
+  --cc-info: #547C9B;
+  --cc-info-bg: #EBF1F6;
+
+  /* Active Theme Mappings (Normal Mode) */
+  --cc-sidebar-bg: var(--cc-pine);
+  --cc-sidebar-active: #1A473E;
+  --cc-bg: var(--cc-ivory);
+  --cc-card-bg: var(--cc-white);
+  --cc-surface-subtle: #F1EFE8;
+  --cc-primary: var(--cc-forest);
+  --cc-primary-hover: #1D5247;
+  --cc-border: #E3E1D8;
+  --cc-text: var(--cc-charcoal);
+  --cc-text-muted: var(--cc-muted-grey);
+  --cc-accent-bg: var(--cc-soft-sage);
+
+  /* Spacing Scale (8px base) */
+  --cc-space-1: 4px;
+  --cc-space-2: 8px;
+  --cc-space-3: 12px;
+  --cc-space-4: 16px;
+  --cc-space-5: 20px;
+  --cc-space-6: 24px;
+  --cc-space-8: 32px;
+
+  /* Radii & Shadows */
+  --cc-radius-sm: 6px;
+  --cc-radius-md: 10px;
+  --cc-radius-lg: 14px;
+  --cc-shadow-xs: 0 1px 2px rgba(16, 46, 40, 0.04);
+  --cc-shadow-sm: 0 2px 6px rgba(16, 46, 40, 0.05);
+  --cc-shadow-md: 0 8px 20px rgba(16, 46, 40, 0.08);
+
+  /* Transitions & Z-index */
+  --cc-transition-fast: 150ms ease;
+  --cc-transition-base: 220ms ease;
+  --cc-transition-theme: 260ms ease;
+  --cc-z-sidebar: 30;
+  --cc-z-header: 20;
+  --cc-z-dropdown: 40;
+  --cc-z-modal: 50;
+  --cc-z-toast: 60;
+}
+
+/* Anonymous Mode Privacy Theme Override */
+[data-anonymous="true"] {
+  --cc-sidebar-bg: #162723;
+  --cc-sidebar-active: #245A52;
+  --cc-bg: #DCE6DF;
+  --cc-card-bg: #EBF2ED;
+  --cc-surface-subtle: #E1EBE4;
+  --cc-primary: #0D4D4A;
+  --cc-primary-hover: #16635F;
+  --cc-border: #B8C9BE;
+  --cc-text: #0F2E24;
+  --cc-text-muted: #3D5E52;
+  --cc-accent-bg: #D5E6DC;
+}
+

@@ -1,0 +1,58 @@
+.cc-page-title {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--cc-text);
+}
+
+.cc-section-title {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--cc-text);
+}
+
+.cc-card-title {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--cc-text);
+}
+
+.cc-body-text {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--cc-text);
+}
+
+.cc-secondary-text {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--cc-text-muted);
+}
+
+.cc-caption {
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--cc-text-muted);
+}
+
+.cc-label {
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cc-text-muted);
+}
+
+.cc-metric-value {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--cc-text);
+}
+

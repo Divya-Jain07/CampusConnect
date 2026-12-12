@@ -1,0 +1,47 @@
+@layer base {
+  html,
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+      sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    background-color: var(--cc-bg);
+    color: var(--cc-text);
+  }
+}
+
+.cc-theme-transition {
+  transition:
+    background-color var(--cc-transition-theme),
+    color var(--cc-transition-theme),
+    border-color var(--cc-transition-theme),
+    box-shadow var(--cc-transition-theme);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-theme-transition,
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c5c9c5;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9aa29c;
+}
+
