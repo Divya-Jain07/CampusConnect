@@ -1,17 +1,22 @@
 import {
   ArrowRight,
+  Building2,
   ClipboardList,
+  EyeOff,
   FileSearch,
+  LifeBuoy,
   MessageSquare,
   Search,
+  TriangleAlert,
   UserRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { PriorityBadge, StatusBadge, UrgentNotice } from '../components/Badges.jsx'
 import { ActivityTimeline, StatusProgress } from '../components/Timeline.jsx'
 import AttachmentList from '../components/AttachmentList.jsx'
+import { DEPARTMENT_DIRECTORY } from '../data/campusKnowledge.js'
 import { formatDateTime } from '../utils/format.js'
-import { getLatestStudentUpdate } from '../utils/requestHelpers.js'
+import { getLatestStudentUpdate, getRequestReferrals } from '../utils/requestHelpers.js'
 
 export default function Tracking({ requests, focusId, onOpenRequest, onGetSupport, onNavigate }) {
   const [search, setSearch] = useState('')
@@ -32,13 +37,17 @@ export default function Tracking({ requests, focusId, onOpenRequest, onGetSuppor
   const matches = useMemo(() => {
     const term = search.trim().toLowerCase()
     if (!term) return requests
-    return requests.filter((request) =>
-      `${request.id} ${request.category} ${request.department}`.toLowerCase().includes(term),
-    )
+    return requests.filter((request) => {
+      const deptNames = getRequestReferrals(request)
+        .map((ref) => ref.department)
+        .join(' ')
+      return `${request.id} ${request.category} ${deptNames}`.toLowerCase().includes(term)
+    })
   }, [requests, search])
 
   const selected = requests.find((request) => request.id === selectedId) || null
   const update = selected ? getLatestStudentUpdate(selected) : null
+  const selectedReferrals = selected ? getRequestReferrals(selected) : []
 
   if (requests.length === 0) {
     return (
@@ -125,17 +134,15 @@ export default function Tracking({ requests, focusId, onOpenRequest, onGetSuppor
                       type="button"
                       onClick={() => setSelectedId(request.id)}
                       aria-current={active ? 'true' : undefined}
-                      className={`w-full rounded-2xl border px-3.5 py-3 text-left transition-colors ${
-                        active
+                      className={`w-full rounded-2xl border px-3.5 py-3 text-left transition-colors ${active
                           ? 'border-teal-800 bg-teal-800 text-white'
                           : 'border-line/80 bg-white/70 text-ink hover:border-teal-800/30'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`font-mono text-[11px] font-semibold ${
-                            active ? 'text-white' : 'text-teal-900'
-                          }`}
+                          className={`font-mono text-[11px] font-semibold ${active ? 'text-white' : 'text-teal-900'
+                            }`}
                         >
                           {request.id}
                         </span>
@@ -146,9 +153,8 @@ export default function Tracking({ requests, focusId, onOpenRequest, onGetSuppor
                         </span>
                       </div>
                       <p
-                        className={`mt-1 truncate text-[12px] ${
-                          active ? 'text-white/90' : 'text-muted'
-                        }`}
+                        className={`mt-1 truncate text-[12px] ${active ? 'text-white/90' : 'text-muted'
+                          }`}
                       >
                         {request.category}
                       </p>
@@ -197,15 +203,52 @@ export default function Tracking({ requests, focusId, onOpenRequest, onGetSuppor
               </div>
 
               <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
-                <Info label="Assigned department" value={selected.department} />
+                <Info
+                  label={selectedReferrals.length > 1 ? 'Departments involved' : 'Assigned department'}
+                  value={selectedReferrals.map((ref) => ref.department).join(', ')}
+                />
                 <Info label="Submitted" value={formatDateTime(selected.createdAt)} />
                 <Info label="Last updated" value={formatDateTime(selected.updatedAt)} />
               </div>
 
+              <div className="mt-4 rounded-2xl border border-line bg-ivory/70 p-4">
+                <p className="label">Department progress</p>
+                <div className="mt-2.5 overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-line/70 text-[10px] uppercase tracking-[0.12em] text-muted">
+                        <th className="pb-2 pr-3 font-semibold">Department</th>
+                        <th className="pb-2 pr-3 font-semibold">Contact / Team</th>
+                        <th className="pb-2 font-semibold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedReferrals.map((ref) => (
+                        <tr key={ref.department} className="border-b border-line/50 last:border-b-0">
+                          <td className="py-2.5 pr-3 font-semibold text-teal-950">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Building2 className="h-3.5 w-3.5 text-teal-700" />
+                              {ref.department}
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 text-muted">
+                            {ref.assignedStaff || ref.department}
+                          </td>
+                          <td className="py-2.5">
+                            <span className="rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-semibold text-teal-900">
+                              {ref.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
               <div
-                className={`mt-4 rounded-2xl border p-4 ${
-                  update ? 'border-teal-800/15 bg-mint/60' : 'border-line bg-white/60'
-                }`}
+                className={`mt-4 rounded-2xl border p-4 ${update ? 'border-teal-800/15 bg-mint/60' : 'border-line bg-white/60'
+                  }`}
               >
                 <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-teal-900">
                   <MessageSquare className="h-3.5 w-3.5" />
@@ -244,8 +287,17 @@ export default function Tracking({ requests, focusId, onOpenRequest, onGetSuppor
                   </ul>
                 )}
                 <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted">
-                  <UserRound className="h-3.5 w-3.5" />
-                  Submitted by {selected.ownerName}
+                  {selected.anonymousMode ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5 text-teal-800" />
+                      Submitted anonymously as {selected.anonymousUsername || 'Anonymous'}
+                    </>
+                  ) : (
+                    <>
+                      <UserRound className="h-3.5 w-3.5" />
+                      Submitted by {selected.ownerName}
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -256,6 +308,50 @@ export default function Tracking({ requests, focusId, onOpenRequest, onGetSuppor
                 </div>
               </div>
             </div>
+
+            {selected.status !== 'Resolved' && (
+              <div className="card p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-[18px] text-teal-950">
+                    <LifeBuoy className="h-4 w-4 text-teal-700" />
+                    While you wait
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('resources')}
+                    className="text-xs font-semibold text-teal-800 underline-offset-4 hover:underline"
+                  >
+                    View all campus resources
+                  </button>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                  Your referrals are with the teams listed above. Updates appear here as staff
+                  review your request. No fixed appointment date or guaranteed response time is set
+                  automatically.
+                </p>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  {selectedReferrals.slice(0, 2).map((ref) => {
+                    const dir = DEPARTMENT_DIRECTORY.find((item) => item.name === ref.department)
+                    return (
+                      <div
+                        key={ref.department}
+                        className="rounded-2xl border border-line/80 bg-ivory/70 p-3.5 text-xs"
+                      >
+                        <p className="font-semibold text-teal-950">{ref.department}</p>
+                        <p className="mt-1 leading-relaxed text-muted">
+                          {dir?.tips || dir?.role || 'Reviewing your referral.'}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+                <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#E9C0C0] bg-[#FCEFEF] px-3 py-2 text-xs text-[#8C3A3A]">
+                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  If your situation becomes urgent or you are in immediate danger, contact campus
+                  security or local emergency services right away.
+                </p>
+              </div>
+            )}
 
             <div className="card p-5">
               <h3 className="flex items-center gap-2 text-[18px] text-teal-950">

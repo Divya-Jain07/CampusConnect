@@ -20,6 +20,7 @@ import {
   createRequest,
   findRecentDuplicate,
   listRequests,
+  updateReferralStatus,
   updateStatus,
 } from './services/store.js'
 import {
@@ -42,6 +43,7 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [activeId, setActiveId] = useState(null)
+  const [staffDepartment, setStaffDepartment] = useState('All')
   const [assistantSeed, setAssistantSeed] = useState('')
   const [assistantKey, setAssistantKey] = useState(0)
   const [focusId, setFocusId] = useState(null)
@@ -186,7 +188,30 @@ export default function App() {
   }, [])
 
   const submitRequest = useCallback(
-    async ({ description, answers, result, humanRequested, files }) => {
+    async ({
+      description,
+      answers,
+      result,
+      humanRequested,
+      files,
+      filePermissions,
+      anonymousMode: overrideAnonMode,
+      anonymousUsername: overrideAnonUsername,
+      selectedConcerns,
+      categoryAnswers,
+      overallImpact,
+      referrals,
+      documentPermissions,
+    }) => {
+      const effectiveAnonMode =
+        typeof overrideAnonMode === 'boolean'
+          ? overrideAnonMode
+          : Boolean(preferences?.anonymousMode)
+      const effectiveAnonUsername =
+        overrideAnonUsername !== undefined
+          ? overrideAnonUsername
+          : preferences?.anonymousUsername || ''
+
       const duplicate = await findRecentDuplicate(session.id, description)
       if (duplicate) return { request: duplicate, duplicate: true }
 
@@ -196,16 +221,23 @@ export default function App() {
         answers,
         result,
         humanRequested,
+        anonymousMode: effectiveAnonMode,
+        anonymousUsername: effectiveAnonUsername,
+        selectedConcerns,
+        categoryAnswers,
+        overallImpact,
+        referrals,
+        documentPermissions,
       })
 
       let saved = request
       if (files?.length) {
-        saved = (await addAttachments(request.id, files)) || request
+        saved = (await addAttachments(request.id, files, filePermissions)) || request
       }
       await refresh()
       return { request: saved, duplicate: false }
     },
-    [session, refresh],
+    [session, preferences, refresh],
   )
 
   const changeStatus = useCallback(
@@ -217,9 +249,20 @@ export default function App() {
     [session, refresh],
   )
 
+  const changeReferralStatus = useCallback(
+    async (id, department, referralStatus) => {
+      const actor = department ? `${department} (${session.name})` : session.name
+      const updated = await updateReferralStatus(id, department, referralStatus, actor)
+      await refresh()
+      return updated
+    },
+    [session, refresh],
+  )
+
   const studentUpdate = useCallback(
-    async (id, text) => {
-      const updated = await addStudentUpdate(id, text, session.name)
+    async (id, text, department = '') => {
+      const actor = department ? `${department} (${session.name})` : session.name
+      const updated = await addStudentUpdate(id, text, actor, department)
       await refresh()
       return updated
     },
@@ -227,8 +270,9 @@ export default function App() {
   )
 
   const internalNote = useCallback(
-    async (id, text) => {
-      const updated = await addInternalNote(id, text, session.name)
+    async (id, text, department = '') => {
+      const actor = department ? `${department} (${session.name})` : session.name
+      const updated = await addInternalNote(id, text, actor, department)
       await refresh()
       return updated
     },
@@ -249,6 +293,7 @@ export default function App() {
 
   const isStaff = session.role === 'staff'
   const currentView = isStaff && !['settings', 'chatbot'].includes(view) ? 'staff' : view
+  const focusMode = currentView === 'assistant' && !isStaff
 
   return (
     <div className="min-h-screen bg-ivory">
@@ -260,9 +305,10 @@ export default function App() {
         onLogout={handleLogout}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        collapsed={focusMode}
       />
 
-      <div className="lg:pl-[272px]">
+      <div className={focusMode ? '' : 'lg:pl-[272px]'}>
         <TopBar
           session={session}
           view={currentView}
@@ -273,6 +319,9 @@ export default function App() {
           notifications={notifications}
           unreadCount={unreadCount}
           showBadge={preferences?.showBadge !== false}
+          anonymousMode={Boolean(preferences?.anonymousMode)}
+          anonymousUsername={preferences?.anonymousUsername || ''}
+          onUpdateAnonymous={updatePreference}
           onOpenRequest={openRequest}
           onMarkSeen={markSeen}
           onLogout={handleLogout}
@@ -303,6 +352,9 @@ export default function App() {
                   key={assistantKey}
                   initialText={assistantSeed}
                   user={session}
+                  anonymousMode={Boolean(preferences?.anonymousMode)}
+                  anonymousUsername={preferences?.anonymousUsername || ''}
+                  onUpdateAnonymous={updatePreference}
                   onSubmit={submitRequest}
                   onNavigate={navigate}
                   onTrack={trackRequest}
@@ -359,7 +411,10 @@ export default function App() {
                 <Staff
                   user={session}
                   requests={visibleRequests}
+                  department={staffDepartment}
+                  onDepartmentChange={setStaffDepartment}
                   onStatusChange={changeStatus}
+                  onReferralStatusChange={changeReferralStatus}
                   onOpenRequest={openRequest}
                 />
               )}
@@ -381,8 +436,10 @@ export default function App() {
       <RequestDetail
         request={activeRequest}
         role={session.role}
+        staffDepartment={isStaff ? staffDepartment : 'All'}
         onClose={() => setActiveId(null)}
         onStatusChange={isStaff ? changeStatus : undefined}
+        onReferralStatusChange={isStaff ? changeReferralStatus : undefined}
         onStudentUpdate={isStaff ? studentUpdate : undefined}
         onInternalNote={isStaff ? internalNote : undefined}
       />

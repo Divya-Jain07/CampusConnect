@@ -1,5 +1,7 @@
-import { Bell, ChevronDown, LogOut, Menu, Search, Settings, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bell, Check, ChevronDown, EyeOff, LogOut, Menu, Search, Settings, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { validateAnonymousUsername } from '../services/accounts.js'
+import { isAnonymousUsernameTaken } from '../services/store.js'
 import { timeAgo } from '../utils/format.js'
 
 function searchCopy(view) {
@@ -19,28 +21,48 @@ export default function TopBar({
   notifications,
   unreadCount,
   showBadge,
+  anonymousMode = false,
+  anonymousUsername = '',
+  onUpdateAnonymous,
   onOpenRequest,
   onMarkSeen,
   onLogout,
 }) {
   const [bellOpen, setBellOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [anonOpen, setAnonOpen] = useState(false)
+  const [draftUsername, setDraftUsername] = useState(anonymousUsername)
+  const [anonError, setAnonError] = useState('')
+  const [anonSaved, setAnonSaved] = useState('')
+  const [confirmDisable, setConfirmDisable] = useState(false)
   const bellRef = useRef(null)
   const accountRef = useRef(null)
+  const anonRef = useRef(null)
 
   const isStaff = session.role === 'staff'
+  const isAssistant = view === 'assistant' && !isStaff
   const showSearch = ['home', 'requests', 'resources'].includes(view)
   const copy = searchCopy(view)
 
   useEffect(() => {
     setBellOpen(false)
     setAccountOpen(false)
+    setAnonOpen(false)
+    setConfirmDisable(false)
   }, [view])
+
+  useEffect(() => {
+    setDraftUsername(anonymousUsername || '')
+  }, [anonymousUsername])
 
   useEffect(() => {
     function handleClick(event) {
       if (bellRef.current && !bellRef.current.contains(event.target)) setBellOpen(false)
       if (accountRef.current && !accountRef.current.contains(event.target)) setAccountOpen(false)
+      if (anonRef.current && !anonRef.current.contains(event.target)) {
+        setAnonOpen(false)
+        setConfirmDisable(false)
+      }
     }
     document.addEventListener('mousedown', handleClick)
     return () => document.removeEventListener('mousedown', handleClick)
@@ -50,20 +72,73 @@ export default function TopBar({
     const next = !bellOpen
     setBellOpen(next)
     setAccountOpen(false)
+    setAnonOpen(false)
     if (next) onMarkSeen()
+  }
+
+  async function saveAnonymousSettings(enableMode, candidateUsername) {
+    setAnonError('')
+    setAnonSaved('')
+    if (enableMode) {
+      const check = validateAnonymousUsername(candidateUsername, session)
+      if (!check.ok) {
+        setAnonError(check.error)
+        return false
+      }
+      const taken = await isAnonymousUsernameTaken(check.value, session.id)
+      if (taken) {
+        setAnonError('That username is already in use in this browser. Try another one.')
+        return false
+      }
+      onUpdateAnonymous?.({ anonymousMode: true, anonymousUsername: check.value })
+      setAnonSaved(`Active as ${check.value}`)
+      setConfirmDisable(false)
+      return true
+    }
+    onUpdateAnonymous?.({ anonymousMode: false })
+    setConfirmDisable(false)
+    setAnonSaved('Anonymous mode turned off.')
+    return true
+  }
+
+  function handleToggleAnonymous() {
+    setAnonError('')
+    setAnonSaved('')
+    if (anonymousMode) {
+      setConfirmDisable(true)
+      return
+    }
+    if (draftUsername.trim()) {
+      saveAnonymousSettings(true, draftUsername)
+    } else {
+      onUpdateAnonymous?.({ anonymousMode: true })
+    }
   }
 
   return (
     <header className="sticky top-0 z-20 border-b border-line/70 bg-ivory/85 backdrop-blur-md">
       <div className="flex h-[76px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <button
-          type="button"
-          onClick={onMenu}
-          className="rounded-full border border-line bg-white/70 p-2.5 text-teal-900 lg:hidden"
-          aria-label="Open menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+        {isAssistant ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-3 py-1.5 text-xs font-medium text-teal-900 transition-colors hover:border-teal-800/35 hover:bg-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Exit
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onMenu}
+            className="rounded-full border border-line bg-white/70 p-2.5 text-teal-900 lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        )}
 
         {showSearch ? (
           <div className="relative w-full max-w-[520px]">
@@ -76,25 +151,162 @@ export default function TopBar({
               className="h-11 w-full rounded-full border border-transparent bg-white/80 pl-11 pr-4 text-sm text-ink shadow-[0_1px_0_rgba(231,225,210,0.9)] placeholder:text-muted/80 focus:border-teal-700/30 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             />
           </div>
-        ) : (
+        ) : !isAssistant ? (
           <div className="flex items-center gap-2 text-sm text-muted">
             <ShieldCheck className="h-4 w-4 text-teal-700" />
-            {view === 'assistant'
-              ? 'Smart Support Assistant'
-              : view === 'chatbot'
-                ? 'Support chatbot'
-                : view === 'tracking'
-                  ? 'Request tracking'
-                  : view === 'settings'
-                    ? 'Account and privacy'
-                    : isStaff
-                      ? 'Request management'
-                      : 'Campus Connect'}
+            {view === 'chatbot'
+              ? 'Support chatbot'
+              : view === 'tracking'
+                ? 'Request tracking'
+                : view === 'settings'
+                  ? 'Account and privacy'
+                  : isStaff
+                    ? 'Request management'
+                    : 'Campus Connect'}
           </div>
-        )}
+        ) : null}
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
-          <div className="relative" ref={bellRef}>
+          {!isStaff && (
+            <div className="relative" ref={anonRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAnonOpen((open) => !open)
+                  setBellOpen(false)
+                  setAccountOpen(false)
+                  setConfirmDisable(false)
+                  setAnonError('')
+                  setAnonSaved('')
+                }}
+                aria-expanded={anonOpen}
+                aria-label="Anonymous Support Mode"
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  anonymousMode
+                    ? 'border-teal-800 bg-teal-800 text-white'
+                    : 'border-line bg-white/80 text-teal-900 hover:border-teal-800/35 hover:bg-white'
+                }`}
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Anonymous Support Mode</span>
+                <span className="sm:hidden">Anonymous</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                    anonymousMode ? 'bg-white/20 text-white' : 'bg-ivory text-muted'
+                  }`}
+                >
+                  {anonymousMode ? (anonymousUsername || 'On') : 'Off'}
+                </span>
+              </button>
+
+              {anonOpen && (
+                <div className="absolute right-0 top-12 w-[min(360px,calc(100vw-2rem))] animate-fade-in rounded-3xl border border-line bg-white p-4 shadow-lift">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-teal-950">Anonymous Support Mode</p>
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                        Departments will see your chosen username instead of your real identity.
+                        CampusConnect will retain a private account connection so you can securely
+                        track your request.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={anonymousMode}
+                      onClick={handleToggleAnonymous}
+                      className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        anonymousMode ? 'bg-teal-800' : 'bg-line'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          anonymousMode ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {confirmDisable && (
+                    <div className="mt-3 rounded-2xl border border-gold/50 bg-sand/40 p-3 text-xs text-ink">
+                      <p className="flex items-start gap-1.5 font-medium text-[#7A560C]">
+                        <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        Turn off Anonymous Support Mode?
+                      </p>
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                        Your real identity will be visible to authorised receiving staff on new
+                        requests you submit.
+                      </p>
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => saveAnonymousSettings(false, '')}
+                          className="rounded-full bg-teal-800 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-700"
+                        >
+                          Confirm turn off
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDisable(false)}
+                          className="rounded-full border border-line bg-white px-3 py-1.5 text-[11px] font-medium text-ink"
+                        >
+                          Keep anonymous
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {anonymousMode && !confirmDisable && (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        saveAnonymousSettings(true, draftUsername)
+                      }}
+                      className="mt-3 border-t border-line/80 pt-3"
+                    >
+                      <label htmlFor="topbar-anon-username" className="label block">
+                        Chosen username
+                      </label>
+                      <div className="mt-1.5 flex gap-2">
+                        <input
+                          id="topbar-anon-username"
+                          value={draftUsername}
+                          onChange={(event) => {
+                            setDraftUsername(event.target.value)
+                            setAnonError('')
+                            setAnonSaved('')
+                          }}
+                          placeholder="e.g. bluebird27"
+                          className="h-9 flex-1 rounded-full border border-line bg-ivory/60 px-3 text-xs text-ink focus:border-teal-700/40 focus:bg-white focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex h-9 items-center gap-1 rounded-full bg-teal-800 px-3.5 text-xs font-semibold text-white hover:bg-teal-700"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Save
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                        Do not use your real name, email, phone number, or student ID.
+                      </p>
+                      {anonError && (
+                        <p className="mt-2 text-[11px] font-medium text-[#8C3A3A]" role="alert">
+                          {anonError}
+                        </p>
+                      )}
+                      {anonSaved && !anonError && (
+                        <p className="mt-2 text-[11px] font-medium text-teal-800">{anonSaved}</p>
+                      )}
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isAssistant && (
+            <div className="relative" ref={bellRef}>
             <button
               type="button"
               onClick={toggleBell}
@@ -158,8 +370,10 @@ export default function TopBar({
               </div>
             )}
           </div>
+          )}
 
-          <div className="relative" ref={accountRef}>
+          {!isAssistant && (
+            <div className="relative" ref={accountRef}>
             <button
               type="button"
               onClick={() => {
@@ -214,6 +428,7 @@ export default function TopBar({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </header>

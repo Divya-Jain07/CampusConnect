@@ -9,6 +9,7 @@
  */
 
 import { hasAnyTerm, normalizeText } from './textMatch.js'
+import { CATEGORY_LABELS } from './constants.js'
 
 export const SAFETY_QUESTION =
   'Are you or someone else in immediate danger, or do you need emergency help right now?'
@@ -16,90 +17,146 @@ export const SAFETY_QUESTION =
 export const SAFETY_CHECK_ANSWERS = ['Yes, I need help now', 'No, I need support with something else']
 
 export const FOLLOW_UPS = {
+  financial: [
+    {
+      id: 'financial-scholarship',
+      categoryKey: 'financial',
+      question: 'Is your scholarship delayed or pending?',
+      options: ['Yes', 'No', 'Not applicable'],
+    },
+    {
+      id: 'financial-fees',
+      categoryKey: 'financial',
+      question: 'Are you having difficulty paying your fees?',
+      options: ['Yes, I cannot pay right now', 'Not yet, but I am worried', 'No'],
+    },
+    {
+      id: 'financial-expenses',
+      categoryKey: 'financial',
+      question: 'Are daily expenses becoming difficult to manage?',
+      options: ['Yes', 'Sometimes', 'No'],
+    },
+    {
+      id: 'financial-classes',
+      categoryKey: 'financial',
+      question: 'Is this affecting your ability to attend classes?',
+      options: ['Yes, I am missing classes', 'Sometimes', 'No'],
+    },
+  ],
+  health: [
+    {
+      id: 'health-access',
+      categoryKey: 'health',
+      question: 'Do you need help accessing medical support?',
+      options: ['Yes', 'Not right now'],
+    },
+    {
+      id: 'health-routine',
+      categoryKey: 'health',
+      question: 'Is an existing health condition affecting your daily routine?',
+      options: ['Yes', 'Sometimes', 'No'],
+    },
+    {
+      id: 'health-appointments',
+      categoryKey: 'health',
+      question: 'Do you need help with medication or appointments?',
+      options: ['Yes', 'No'],
+    },
+    {
+      id: 'health-privacy',
+      categoryKey: 'health',
+      question: 'Would you prefer to discuss this privately?',
+      options: ['Yes, privately', 'Standard support is fine'],
+    },
+  ],
+  academic: [
+    {
+      id: 'academic-attendance',
+      categoryKey: 'academic',
+      question: 'Is your attendance close to the required minimum?',
+      options: ['Yes', 'Not sure', 'No'],
+    },
+    {
+      id: 'academic-coursework',
+      categoryKey: 'academic',
+      question: 'Are you struggling with coursework?',
+      options: ['Yes, one subject', 'Yes, several subjects', 'No'],
+    },
+    {
+      id: 'academic-impact',
+      categoryKey: 'academic',
+      question: 'Is a health or personal situation affecting your classes?',
+      options: ['Yes', 'Somewhat', 'No'],
+    },
+    {
+      id: 'academic-faculty',
+      categoryKey: 'academic',
+      question: 'Would you like help communicating with faculty?',
+      options: ['Yes, please', 'Not right now'],
+    },
+  ],
+  accommodation: [
+    {
+      id: 'accommodation-facilities',
+      categoryKey: 'accommodation',
+      question: 'Are you facing difficulties with hostel facilities?',
+      options: ['Yes', 'No', 'I live off-campus'],
+    },
+    {
+      id: 'accommodation-mess',
+      categoryKey: 'accommodation',
+      question: 'Is your food or mess arrangement affecting your wellbeing?',
+      options: ['Yes', 'Sometimes', 'No'],
+    },
+    {
+      id: 'accommodation-safe',
+      categoryKey: 'accommodation',
+      question: 'Do you have a safe place to stay?',
+      options: ['Yes', 'No, I do not'],
+      escalateOption: 'No, I do not',
+      essential: true,
+    },
+  ],
   mental: [
     {
-      id: 'safety',
+      id: 'mental-safety',
+      categoryKey: 'mental',
       question: 'Do you feel safe right now?',
       options: ['Yes, I feel safe', 'No, I do not feel safe'],
       escalateOption: 'No, I do not feel safe',
       essential: true,
     },
     {
-      id: 'contact',
+      id: 'mental-contact',
+      categoryKey: 'mental',
       question: 'Would you like a member of the support team to reach out to you?',
       options: ['Yes, please contact me', 'I would prefer to contact them'],
     },
   ],
-  financial: [
-    {
-      id: 'fees',
-      question: 'Is this affecting your ability to pay tuition or semester fees?',
-      options: ['Yes, I cannot pay', 'Not yet, but I am worried', 'No, it is a different cost'],
-    },
-    {
-      id: 'classes',
-      question: 'Is this preventing you from attending classes?',
-      options: ['Yes, I am missing classes', 'Sometimes', 'No'],
-    },
-  ],
-  academic: [
-    {
-      id: 'subject',
-      question: 'Is this about one particular subject or module?',
-      options: ['Yes, one subject', 'Several subjects', 'Not sure yet'],
-    },
-    {
-      id: 'need',
-      question: 'What would help you most?',
-      options: ['Academic guidance', 'Attendance support', 'Exam or assessment support'],
-    },
-  ],
-  career: [
-    {
-      id: 'stage',
-      question: 'Where are you right now?',
-      options: ['Looking for an internship', 'Preparing for placements', 'Planning my career direction'],
-    },
-    {
-      id: 'cv',
-      question: 'Would a CV or interview review help?',
-      options: ['Yes, please', 'Not right now'],
-    },
-  ],
-  accommodation: [
-    {
-      id: 'type',
-      question: 'What kind of accommodation help do you need?',
-      options: ['Campus housing or hostel', 'Private housing', 'Room or roommate issue'],
-    },
-    {
-      id: 'shelter',
-      question: 'Do you have somewhere safe to stay tonight?',
-      options: ['Yes', 'No, I do not'],
-      escalateOption: 'No, I do not',
-      essential: true,
-    },
-  ],
   personal: [
     {
-      id: 'kind',
+      id: 'personal-kind',
+      categoryKey: 'personal',
       question: 'Which best describes your situation?',
-      options: ['Family or personal matter', 'Health concern', 'Discrimination or harassment'],
+      options: ['Family or personal matter', 'Discrimination or harassment', 'Other personal concern'],
     },
     {
-      id: 'contact',
+      id: 'personal-contact',
+      categoryKey: 'personal',
       question: 'Would you like someone from the support team to contact you?',
       options: ['Yes, please', 'I would prefer to contact them'],
     },
   ],
   general: [
     {
-      id: 'kind',
+      id: 'general-kind',
+      categoryKey: 'general',
       question: 'Which area is closest to your concern?',
       options: ['Academic', 'Financial', 'Wellbeing', 'Not sure'],
     },
     {
-      id: 'contact',
+      id: 'general-contact',
+      categoryKey: 'general',
       question: 'Would you like someone from the support team to contact you?',
       options: ['Yes, please', 'I would prefer to contact them'],
     },
@@ -181,6 +238,46 @@ export function raisePriority(priority, minimum = 'High') {
 /** Follow-up questions for a category. */
 export function getFollowUps(categoryKey) {
   return FOLLOW_UPS[categoryKey] || FOLLOW_UPS.general
+}
+
+/** Follow-up questions for multiple selected concern keys, preserving order. */
+export function getFollowUpsForConcerns(concernKeys = []) {
+  const keys = Array.isArray(concernKeys) ? concernKeys : []
+  const list = []
+  keys.forEach((key) => {
+    const items = FOLLOW_UPS[key] || []
+    items.forEach((item) => {
+      list.push({
+        ...item,
+        categoryKey: key,
+        categoryLabel: CATEGORY_LABELS[key] || 'Support',
+      })
+    })
+  })
+  return list
+}
+
+/** Compute overall priority across multiple concerns, impact, and optional text. */
+export function detectPriorityForConcerns({
+  concernKeys = [],
+  description = '',
+  overallImpact = '',
+  escalated = false,
+}) {
+  if (escalated) return 'Urgent'
+  const text = normalizeText(description)
+  if (hasAnyTerm(text, URGENT_TERMS)) return 'Urgent'
+  if (
+    concernKeys.includes('mental') ||
+    concernKeys.includes('financial') ||
+    concernKeys.includes('health') ||
+    overallImpact === 'Almost every day' ||
+    overallImpact === 'Frequently' ||
+    hasAnyTerm(text, HIGH_TERMS)
+  ) {
+    return 'High'
+  }
+  return 'Normal'
 }
 
 /** True when an answer marks the request as needing immediate attention. */

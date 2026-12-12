@@ -4,7 +4,11 @@ import { formatBytes, formatDateTime } from '../utils/format.js'
 import { listAttachments } from '../services/store.js'
 
 /** Attachments for one request, loaded from IndexedDB only when needed. */
-export default function AttachmentList({ requestId, emptyText = 'No documents attached.' }) {
+export default function AttachmentList({
+  requestId,
+  allowedIds = null,
+  emptyText = 'No documents attached.',
+}) {
   const [files, setFiles] = useState([])
 
   useEffect(() => {
@@ -13,13 +17,16 @@ export default function AttachmentList({ requestId, emptyText = 'No documents at
     listAttachments(requestId)
       .then((records) => {
         if (!active) return
-        setFiles(records.map((record) => ({ record, url: URL.createObjectURL(record.blob) })))
+        const filtered = Array.isArray(allowedIds)
+          ? records.filter((record) => allowedIds.includes(record.id))
+          : records
+        setFiles(filtered.map((record) => ({ record, url: URL.createObjectURL(record.blob) })))
       })
       .catch(() => setFiles([]))
     return () => {
       active = false
     }
-  }, [requestId])
+  }, [requestId, allowedIds])
 
   useEffect(() => {
     return () => {
