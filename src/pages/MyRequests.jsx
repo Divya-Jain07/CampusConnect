@@ -1,9 +1,9 @@
-import { ArrowRight, FileText, Filter, MessageSquare, Pencil, Search, X } from 'lucide-react'
+import { ArrowRight, EyeOff, FileText, Filter, MessageSquare, Pencil, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { PriorityBadge, StatusBadge } from '../components/Badges.jsx'
 import { AttachmentCount } from '../components/AttachmentList.jsx'
 import { formatDateTime } from '../utils/format.js'
-import { getLatestStudentUpdate } from '../utils/requestHelpers.js'
+import { getLatestStudentUpdate, getRequestReferrals } from '../utils/requestHelpers.js'
 import { CATEGORY_OPTIONS, PRIORITIES, STATUSES } from '../utils/constants.js'
 
 const ALL = 'All'
@@ -151,6 +151,12 @@ export default function MyRequests({ requests, query, onOpenRequest, onGetSuppor
                           </span>
                           <StatusBadge status={request.status} />
                           <PriorityBadge priority={request.priority} />
+                          {request.anonymousMode && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-800/10 px-2 py-0.5 text-[10px] font-semibold text-teal-900">
+                              <EyeOff className="h-3 w-3" />
+                              {request.anonymousUsername || 'Anonymous'}
+                            </span>
+                          )}
                           <AttachmentCount request={request} />
                         </div>
                         <h2 className="mt-2 font-sans text-[17px] font-semibold tracking-[-0.01em] text-teal-950">
@@ -167,9 +173,13 @@ export default function MyRequests({ requests, query, onOpenRequest, onGetSuppor
                           {formatDateTime(request.createdAt)}
                         </p>
                         <p className="mt-2 text-[10px] uppercase tracking-[0.12em] text-muted">
-                          Department
+                          {getRequestReferrals(request).length > 1 ? 'Departments' : 'Department'}
                         </p>
-                        <p className="text-[13px] font-medium text-teal-900">{request.department}</p>
+                        <p className="text-[13px] font-medium text-teal-900">
+                          {getRequestReferrals(request)
+                            .map((ref) => ref.department)
+                            .join(', ')}
+                        </p>
                       </div>
                     </div>
 

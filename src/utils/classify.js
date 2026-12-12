@@ -6,8 +6,8 @@
  * small set of university support topics and returns the best match.
  */
 
-import { CATEGORY_LABELS } from './constants.js'
-import { detectPriority } from './triage.js'
+import { CATEGORY_LABELS, CONCERN_OPTIONS } from './constants.js'
+import { detectPriority, detectPriorityForConcerns } from './triage.js'
 import { countTerm, normalizeText } from './textMatch.js'
 
 const RULES = [
@@ -349,5 +349,141 @@ export function classifyConcern(description) {
     matched: best.matched.slice(0, 5),
     score: best.score,
     needsClarification: wordCount < 4 || best.categoryKey === 'mental',
+  }
+}
+
+const CONCERN_DEPARTMENT_REASON = {
+  financial:
+    'Selected financial difficulties — Financial Aid Office reviews scholarship delays, fee support, and hardship assistance.',
+  health:
+    'Selected health or medical concerns — Health Services coordinates medical support, appointments, and academic health documentation.',
+  academic:
+    'Selected academic pressure or attendance — Academic Advising supports coursework, attendance concerns, and faculty communication.',
+  accommodation:
+    'Selected hostel or accommodation issues — Housing Office handles hostel facilities, mess concerns, and safe housing.',
+  mental:
+    'Selected mental and emotional wellbeing — Counselling Services provides confidential wellbeing support from university professionals.',
+  personal:
+    'Selected other personal concerns — Student Affairs coordinates personal matters and cross-team support.',
+}
+
+/**
+ * Build a coordinated multi-department support plan from selected concerns,
+ * category-specific answers, overall impact, and optional free-text description.
+ */
+export function buildCoordinatedPlan({
+  concernKeys = [],
+  questions = [],
+  answers = {},
+  overallImpact = '',
+  description = '',
+  escalated = false,
+}) {
+  const selected = Array.isArray(concernKeys) ? concernKeys : []
+  const byDepartment = new Map()
+
+  selected.forEach((key) => {
+    const option = CONCERN_OPTIONS.find((item) => item.key === key)
+    if (!option) return
+    const dept = option.defaultDepartment
+    const relevantQuestions = questions.filter((q) => q.categoryKey === key)
+    const relevantAnswers = relevantQuestions
+      .map((q) => ({ question: q.question, answer: answers[q.id] }))
+      .filter((item) => Boolean(item.answer))
+
+    if (!byDepartment.has(dept)) {
+      byDepartment.set(dept, {
+        department: dept,
+        concernKeys: [key],
+        concernLabels: [option.label],
+        reason: CONCERN_DEPARTMENT_REASON[key] || option.description,
+        answers: relevantAnswers,
+      })
+    } else {
+      const existing = byDepartment.get(dept)
+      existing.concernKeys.push(key)
+      existing.concernLabels.push(option.label)
+      existing.answers.push(...relevantAnswers)
+    }
+  })
+
+  // Also check optional free-text for any additional department match (e.g. Career Services / Exam Cell)
+  const trimmedText = String(description || '').trim()
+  if (trimmedText) {
+    const textMatch = classifyConcern(trimmedText)
+    if (
+      textMatch.score > 0 &&
+      textMatch.department !== 'Student Support Centre' &&
+      !byDepartment.has(textMatch.department)
+    ) {
+      byDepartment.set(textMatch.department, {
+        department: textMatch.department,
+        concernKeys: [textMatch.categoryKey],
+        concernLabels: [textMatch.categoryLabel],
+        reason: `Mentioned in your additional notes (${textMatch.matched.join(', ')}). ${textMatch.explanation}`,
+        answers: [],
+      })
+    }
+  }
+
+  if (byDepartment.size === 0) {
+    byDepartment.set('Student Support Centre', {
+      department: 'Student Support Centre',
+      concernKeys: ['general'],
+      concernLabels: [CATEGORY_LABELS.general],
+      reason:
+        'The Student Support Centre will review your situation and connect you with the appropriate team.',
+      answers: [],
+    })
+  }
+
+  const referrals = Array.from(byDepartment.values()).map((entry) => ({
+    department: entry.department,
+    concernKeys: entry.concernKeys,
+    reason: entry.reason,
+    approvedInfo: {
+      concerns: entry.concernLabels,
+      answers: entry.answers,
+      description: trimmedText,
+      overallImpact,
+    },
+    approvedDocumentIds: [],
+    consentGranted: true,
+    status: 'Received',
+    assignedStaff: '',
+  }))
+
+  const primaryKey = selected[0] || 'general'
+  const primaryDept = referrals[0].department
+  const related = referrals.slice(1).map((ref) => ref.department)
+  const priority = detectPriorityForConcerns({
+    concernKeys: selected,
+    description: trimmedText,
+    overallImpact,
+    escalated,
+  })
+
+  const categoryLabel =
+    selected.length > 1
+      ? 'Coordinated Support'
+      : CATEGORY_LABELS[primaryKey] || CATEGORY_LABELS.general
+
+  return {
+    title:
+      referrals.length > 1
+        ? `Coordinated support plan (${referrals.length} departments)`
+        : `${categoryLabel} support request`,
+    categoryKey: primaryKey,
+    categoryLabel,
+    department: primaryDept,
+    related,
+    referrals,
+    priority,
+    escalated: Boolean(escalated),
+    explanation:
+      referrals.length > 1
+        ? `Your situation spans ${referrals.length} support areas. Each department below will receive only the information relevant to their referral.`
+        : referrals[0].reason,
+    matched: [],
   }
 }

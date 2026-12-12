@@ -95,6 +95,56 @@ const DEFAULT_PREFERENCES = {
   statusUpdates: true,
   staffUpdates: true,
   showBadge: true,
+  anonymousMode: false,
+  anonymousUsername: '',
+}
+
+/**
+ * Validate an anonymous username for the prototype.
+ * Warns against real name, email, phone numbers, or invalid characters.
+ */
+export function validateAnonymousUsername(username, account) {
+  const value = String(username || '').trim()
+  if (!value) {
+    return { ok: false, error: 'Choose an anonymous username (for example, bluebird27).' }
+  }
+  if (value.includes('@')) {
+    return {
+      ok: false,
+      error: 'Do not use an email address. Choose a pseudonym like bluebird27.',
+    }
+  }
+  if (/\d{7,}/.test(value)) {
+    return {
+      ok: false,
+      error: 'Do not use a phone number or student ID.',
+    }
+  }
+  if (!/^[a-zA-Z0-9_-]{3,24}$/.test(value)) {
+    return {
+      ok: false,
+      error: 'Use 3–24 letters, numbers, hyphens, or underscores only (no spaces).',
+    }
+  }
+  const lower = value.toLowerCase()
+  const nameTokens = String(account?.name || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token.length >= 3)
+  if (
+    (account?.username && lower === account.username.toLowerCase()) ||
+    nameTokens.some((token) => lower.includes(token))
+  ) {
+    return {
+      ok: false,
+      error: 'Avoid using your real name or account username.',
+    }
+  }
+  const takenAccount = ACCOUNTS.some((item) => item.username.toLowerCase() === lower)
+  if (takenAccount) {
+    return { ok: false, error: 'That username is already taken.' }
+  }
+  return { ok: true, value }
 }
 
 export function getPreferences(userId) {

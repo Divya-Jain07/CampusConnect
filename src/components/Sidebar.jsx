@@ -27,7 +27,16 @@ const STAFF_NAV = [
   { id: 'settings', label: 'Settings', icon: Settings },
 ]
 
-export default function Sidebar({ session, view, onNavigate, onGetSupport, onLogout, open, onClose }) {
+export default function Sidebar({
+  session,
+  view,
+  onNavigate,
+  onGetSupport,
+  onLogout,
+  open,
+  onClose,
+  collapsed = false,
+}) {
   const isStaff = session.role === 'staff'
   const items = isStaff ? STAFF_NAV : STUDENT_NAV
 
@@ -35,16 +44,16 @@ export default function Sidebar({ session, view, onNavigate, onGetSupport, onLog
     <>
       <div
         onClick={onClose}
-        className={`fixed inset-0 z-30 bg-teal-950/35 backdrop-blur-[2px] transition-opacity lg:hidden ${
-          open ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
+        className={`fixed inset-0 z-30 bg-teal-950/35 backdrop-blur-[2px] transition-opacity ${
+          collapsed ? '' : 'lg:hidden'
+        } ${open ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
         aria-hidden="true"
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-line/90 bg-shell transition-transform duration-300 lg:translate-x-0 ${
-          open ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-line/90 bg-shell transition-transform duration-300 ${
+          collapsed ? '' : 'lg:translate-x-0'
+        } ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex items-start justify-between px-6 pt-7">
           <button
@@ -65,7 +74,7 @@ export default function Sidebar({ session, view, onNavigate, onGetSupport, onLog
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-2 text-muted hover:bg-white lg:hidden"
+            className={`rounded-full p-2 text-muted hover:bg-white ${collapsed ? '' : 'lg:hidden'}`}
             aria-label="Close menu"
           >
             <X className="h-5 w-5" />

@@ -1,9 +1,12 @@
 import {
+  Building2,
+  EyeOff,
   Loader2,
   Lock,
   MessageSquare,
   Paperclip,
   Send,
+  ShieldCheck,
   UserRound,
   X,
 } from 'lucide-react'
@@ -12,18 +15,26 @@ import AttachmentList from './AttachmentList.jsx'
 import { PriorityBadge, StatusBadge, UrgentNotice } from './Badges.jsx'
 import { ActivityTimeline, StatusProgress } from './Timeline.jsx'
 import { formatDateTime } from '../utils/format.js'
-import { getLatestStudentUpdate } from '../utils/requestHelpers.js'
-import { STATUSES } from '../utils/constants.js'
+import {
+  getApprovedAttachmentsForDepartment,
+  getDepartmentDisplayIdentity,
+  getLatestStudentUpdate,
+  getRequestReferrals,
+} from '../utils/requestHelpers.js'
+import { REFERRAL_STATUSES, STATUSES } from '../utils/constants.js'
 
 /**
  * Full request record. Students never receive internal notes from this panel:
  * the service returns them, but the student view filters and hides them.
+ * Staff views respect anonymous mode and department-level document/info isolation.
  */
 export default function RequestDetail({
   request,
   role = 'student',
+  staffDepartment = 'All',
   onClose,
   onStatusChange,
+  onReferralStatusChange,
   onStudentUpdate,
   onInternalNote,
 }) {
@@ -53,11 +64,32 @@ export default function RequestDetail({
   if (!request) return null
 
   const latestUpdate = getLatestStudentUpdate(request)
+  const referrals = getRequestReferrals(request)
+  const isDeptScoped = isStaff && staffDepartment && staffDepartment !== 'All'
+  const activeReferral = isDeptScoped
+    ? referrals.find((ref) => ref.department === staffDepartment) || null
+    : null
+  const isReferralStatusMode = Boolean(
+    isDeptScoped && activeReferral && request.referrals?.length > 0 && onReferralStatusChange,
+  )
+  const displayIdentity = isStaff
+    ? getDepartmentDisplayIdentity(request)
+    : request.anonymousMode && request.anonymousUsername
+      ? `${request.anonymousUsername} (Anonymous)`
+      : request.ownerName
+
+  const approvedDocs = isDeptScoped
+    ? getApprovedAttachmentsForDepartment(request, staffDepartment)
+    : request.attachments || []
+  const allowedDocIds = isDeptScoped ? approvedDocs.map((doc) => doc.id) : null
+  const deptParam = isDeptScoped ? staffDepartment : ''
 
   async function changeStatus(status) {
     setBusy(status)
     setMessage('')
-    const result = await onStatusChange?.(request.id, status)
+    const result = isReferralStatusMode
+      ? await onReferralStatusChange?.(request.id, staffDepartment, status)
+      : await onStatusChange?.(request.id, status)
     setBusy('')
     if (result !== undefined) setMessage('Status updated. The student can see this change.')
   }
@@ -66,7 +98,7 @@ export default function RequestDetail({
     event.preventDefault()
     if (!updateText.trim()) return
     setBusy('update')
-    const result = await onStudentUpdate?.(request.id, updateText.trim())
+    const result = await onStudentUpdate?.(request.id, updateText.trim(), deptParam)
     setBusy('')
     if (result !== undefined) {
       setUpdateText('')
@@ -78,7 +110,7 @@ export default function RequestDetail({
     event.preventDefault()
     if (!noteText.trim()) return
     setBusy('note')
-    const result = await onInternalNote?.(request.id, noteText.trim())
+    const result = await onInternalNote?.(request.id, noteText.trim(), deptParam)
     setBusy('')
     if (result !== undefined) {
       setNoteText('')
@@ -129,6 +161,16 @@ export default function RequestDetail({
           <div className="space-y-5 px-5 py-5 sm:px-7 sm:py-6">
             {request.priority === 'Urgent' && <UrgentNotice compact />}
 
+            {isDeptScoped && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-teal-800/20 bg-mint/60 px-4 py-3 text-xs leading-relaxed text-teal-950">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-800" />
+                <span>
+                  Viewing as <strong>{staffDepartment}</strong>. Only concerns, answers, and
+                  documents approved for this department are shown.
+                </span>
+              </div>
+            )}
+
             {message && (
               <p className="rounded-xl border border-teal-800/20 bg-mint/70 px-3 py-2 text-xs font-medium text-teal-900">
                 {message}
@@ -147,13 +189,49 @@ export default function RequestDetail({
                 </section>
 
                 <section className="grid gap-2.5 sm:grid-cols-2">
-                  <DetailField label="Category" value={request.category} />
-                  <DetailField label="Assigned department" value={request.department} />
+                  <DetailField
+                    label={isDeptScoped ? 'Department concerns' : 'Category'}
+                    value={
+                      isDeptScoped && activeReferral?.approvedInfo?.concerns?.length
+                        ? activeReferral.approvedInfo.concerns.join(', ')
+                        : request.category
+                    }
+                  />
+                  <DetailField
+                    label="Assigned department"
+                    value={
+                      isDeptScoped
+                        ? staffDepartment
+                        : referrals.map((ref) => ref.department).join(', ')
+                    }
+                  />
                   <DetailField label="Priority" value={request.priority} />
-                  <DetailField label="Submitted by" value={request.ownerName} />
+                  <DetailField label="Submitted by" value={displayIdentity} />
                 </section>
 
-                {request.explanation && (
+                {!isDeptScoped && referrals.length > 1 && (
+                  <section>
+                    <p className="label">Coordinated department referrals</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {referrals.map((ref) => (
+                        <div
+                          key={ref.department}
+                          className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-white/70 px-3.5 py-2.5 text-xs"
+                        >
+                          <span className="flex items-center gap-1.5 font-medium text-teal-950">
+                            <Building2 className="h-3.5 w-3.5 text-teal-700" />
+                            {ref.department}
+                          </span>
+                          <span className="rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-semibold text-teal-900">
+                            {ref.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {request.explanation && !isDeptScoped && (
                   <section className="rounded-2xl border border-line bg-white/60 p-4">
                     <p className="label">Routing explanation</p>
                     <p className="mt-1.5 text-sm leading-relaxed text-ink/80">{request.explanation}</p>
@@ -165,11 +243,19 @@ export default function RequestDetail({
                   </section>
                 )}
 
-                {request.answers.length > 0 && (
+                {(isDeptScoped ? activeReferral?.approvedInfo?.answers || [] : request.answers)
+                  .length > 0 && (
                   <section>
-                    <p className="label">Answers to follow-up questions</p>
+                    <p className="label">
+                      {isDeptScoped
+                        ? `Answers approved for ${staffDepartment}`
+                        : 'Answers to follow-up questions'}
+                    </p>
                     <ul className="mt-2 space-y-2">
-                      {request.answers.map((answer) => (
+                      {(isDeptScoped
+                        ? activeReferral?.approvedInfo?.answers || []
+                        : request.answers
+                      ).map((answer) => (
                         <li
                           key={answer.question}
                           className="rounded-2xl border border-line bg-white/60 px-4 py-2.5 text-sm"
@@ -183,12 +269,27 @@ export default function RequestDetail({
                 )}
 
                 <section>
-                  <p className="label flex items-center gap-1.5">
-                    <Paperclip className="h-3.5 w-3.5" />
-                    Attached documents
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="label flex items-center gap-1.5">
+                      <Paperclip className="h-3.5 w-3.5" />
+                      {isDeptScoped ? `Documents approved for ${staffDepartment}` : 'Attached documents'}
+                    </p>
+                    {isDeptScoped && (
+                      <span className="text-[11px] text-muted">
+                        {approvedDocs.length} approved · unapproved documents hidden
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-2">
-                    <AttachmentList requestId={request.id} />
+                    <AttachmentList
+                      requestId={request.id}
+                      allowedIds={allowedDocIds}
+                      emptyText={
+                        isDeptScoped
+                          ? `No documents approved for ${staffDepartment}.`
+                          : 'No documents attached.'
+                      }
+                    />
                   </div>
                 </section>
 
@@ -237,23 +338,36 @@ export default function RequestDetail({
                 {isStaff && (
                   <>
                     <div className="rounded-2xl border border-line bg-white/70 p-4">
-                      <p className="label">Update status</p>
+                      <p className="label">
+                        {isReferralStatusMode
+                          ? `${staffDepartment} referral status`
+                          : 'Update status'}
+                      </p>
                       <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                        {STATUSES.map((status) => (
-                          <button
-                            key={status}
-                            type="button"
-                            onClick={() => changeStatus(status)}
-                            disabled={busy === status}
-                            className={`rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${
-                              request.status === status
-                                ? 'bg-teal-800 text-white'
-                                : 'border border-line bg-white text-teal-900 hover:border-teal-800/40'
-                            }`}
-                          >
-                            {busy === status ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : status}
-                          </button>
-                        ))}
+                        {(isReferralStatusMode ? REFERRAL_STATUSES : STATUSES).map((status) => {
+                          const current = isReferralStatusMode
+                            ? activeReferral?.status
+                            : request.status
+                          return (
+                            <button
+                              key={status}
+                              type="button"
+                              onClick={() => changeStatus(status)}
+                              disabled={busy === status}
+                              className={`rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                                current === status
+                                  ? 'bg-teal-800 text-white'
+                                  : 'border border-line bg-white text-teal-900 hover:border-teal-800/40'
+                              }`}
+                            >
+                              {busy === status ? (
+                                <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                status
+                              )}
+                            </button>
+                          )
+                        })}
                       </div>
                       <p className="mt-2 text-[11px] leading-relaxed text-muted">
                         Each change is timestamped and visible to the student.
@@ -320,13 +434,21 @@ export default function RequestDetail({
 
                 <div className="rounded-2xl border border-line bg-white/60 p-4">
                   <p className="label flex items-center gap-1.5">
-                    <UserRound className="h-3.5 w-3.5" />
+                    {request.anonymousMode ? (
+                      <EyeOff className="h-3.5 w-3.5 text-teal-800" />
+                    ) : (
+                      <UserRound className="h-3.5 w-3.5" />
+                    )}
                     Student
                   </p>
-                  <p className="mt-1.5 text-sm font-medium text-ink">{request.ownerName}</p>
-                  <p className="mt-0.5 text-[11px] text-muted">{request.ownerId}</p>
+                  <p className="mt-1.5 text-sm font-medium text-ink">{displayIdentity}</p>
+                  {(!isStaff || !request.anonymousMode) && (
+                    <p className="mt-0.5 text-[11px] text-muted">{request.ownerId}</p>
+                  )}
                   <p className="mt-2.5 text-[11px] leading-relaxed text-muted">
-                    Requests are linked to this account. Other students cannot open this record.
+                    {isStaff && request.anonymousMode
+                      ? 'Anonymous Support Mode is active. The student’s real name, email, and ID are hidden from department staff.'
+                      : 'Requests are linked to this account. Other students cannot open this record.'}
                   </p>
                 </div>
               </aside>

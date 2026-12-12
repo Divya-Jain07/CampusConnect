@@ -8,7 +8,8 @@
 
 import { readAll, readOne, readByIndex, writeOne, writeMany, removeOne, clearStores } from './db.js'
 import { clearLocalSettings } from './accounts.js'
-import { STATUSES, requestTitle } from '../utils/constants.js'
+import { REFERRAL_STATUSES, STATUSES, requestTitle } from '../utils/constants.js'
+import { deriveOverallStatus } from '../utils/requestHelpers.js'
 
 const LEGACY_REQUESTS_KEY = 'campus-connect.requests.v1'
 
@@ -51,9 +52,32 @@ function normaliseHistoryEntry(entry) {
     at: entry.at || nowIso(),
     type: entry.type || 'status',
     status: entry.status ? normaliseStatus(entry.status) : undefined,
+    referralStatus: entry.referralStatus || undefined,
+    department: entry.department || undefined,
     text: typeof entry.text === 'string' ? entry.text : '',
     by: entry.by || 'Campus Connect',
     internal: Boolean(entry.internal),
+  }
+}
+
+function normaliseReferral(referral, createdAt) {
+  if (!referral || typeof referral !== 'object') return null
+  const status = REFERRAL_STATUSES.includes(referral.status) ? referral.status : 'Received'
+  return {
+    department: referral.department || 'Student Support Centre',
+    concernKeys: Array.isArray(referral.concernKeys) ? referral.concernKeys : [],
+    reason: typeof referral.reason === 'string' ? referral.reason : '',
+    approvedInfo:
+      referral.approvedInfo && typeof referral.approvedInfo === 'object'
+        ? referral.approvedInfo
+        : { concerns: [], answers: [], description: '', overallImpact: '' },
+    approvedDocumentIds: Array.isArray(referral.approvedDocumentIds)
+      ? referral.approvedDocumentIds
+      : [],
+    consentGranted: referral.consentGranted !== false,
+    status,
+    assignedStaff: typeof referral.assignedStaff === 'string' ? referral.assignedStaff : '',
+    updatedAt: referral.updatedAt || createdAt,
   }
 }
 
@@ -61,6 +85,9 @@ function normaliseHistoryEntry(entry) {
 function normaliseRequest(raw) {
   const createdAt = raw.createdAt || nowIso()
   const status = normaliseStatus(raw.status)
+  const anonymousMode = Boolean(raw.anonymousMode)
+  const anonymousUsername =
+    typeof raw.anonymousUsername === 'string' ? raw.anonymousUsername.trim() : ''
   const history = Array.isArray(raw.history)
     ? raw.history.map(normaliseHistoryEntry).filter(Boolean)
     : []
@@ -72,7 +99,7 @@ function normaliseRequest(raw) {
       type: 'created',
       status: 'Submitted',
       text: 'Request submitted and routed to the recommended department.',
-      by: raw.ownerName || 'Student',
+      by: anonymousMode && anonymousUsername ? anonymousUsername : raw.ownerName || 'Student',
       internal: false,
     })
     if (status !== 'Submitted') {
@@ -88,18 +115,35 @@ function normaliseRequest(raw) {
     }
   }
 
+  const referrals = Array.isArray(raw.referrals)
+    ? raw.referrals.map((item) => normaliseReferral(item, createdAt)).filter(Boolean)
+    : []
+
+  const documentPermissions =
+    raw.documentPermissions && typeof raw.documentPermissions === 'object'
+      ? raw.documentPermissions
+      : {}
+
   return {
     id: raw.id,
     ownerId: raw.ownerId || 'student-shanmukeswara',
     ownerName: raw.ownerName || 'Shanmukeswara Reddy',
+    anonymousMode,
+    anonymousUsername,
     title: raw.title || requestTitle(raw.category || 'Support'),
     description: raw.description || '',
     answers: Array.isArray(raw.answers) ? raw.answers : [],
+    selectedConcerns: Array.isArray(raw.selectedConcerns) ? raw.selectedConcerns : [],
+    categoryAnswers:
+      raw.categoryAnswers && typeof raw.categoryAnswers === 'object' ? raw.categoryAnswers : {},
+    overallImpact: typeof raw.overallImpact === 'string' ? raw.overallImpact : '',
     category: raw.category || 'General Student Support',
     categoryKey: raw.categoryKey || 'general',
     priority: ['Normal', 'High', 'Urgent'].includes(raw.priority) ? raw.priority : 'Normal',
     department: raw.department || 'Student Support Centre',
     related: Array.isArray(raw.related) ? raw.related : [],
+    referrals,
+    documentPermissions,
     explanation: typeof raw.explanation === 'string' ? raw.explanation : '',
     humanRequested: Boolean(raw.humanRequested),
     escalated: Boolean(raw.escalated),
@@ -182,22 +226,48 @@ export async function findRecentDuplicate(ownerId, description) {
   )
 }
 
-export async function createRequest({ owner, description, answers = [], result, humanRequested = false }) {
+export async function createRequest({
+  owner,
+  description,
+  answers = [],
+  result,
+  humanRequested = false,
+  anonymousMode = false,
+  anonymousUsername = '',
+  selectedConcerns = [],
+  categoryAnswers = {},
+  overallImpact = '',
+  referrals = [],
+  documentPermissions = {},
+}) {
   await initialiseStore()
   const existing = await readAll('requests')
   const createdAt = nowIso()
+  const actorLabel =
+    anonymousMode && anonymousUsername ? anonymousUsername.trim() : owner.name
+  const normalisedReferrals = Array.isArray(referrals)
+    ? referrals.map((item) => normaliseReferral(item, createdAt)).filter(Boolean)
+    : []
+
   const request = {
     id: createRequestId(existing),
     ownerId: owner.id,
     ownerName: owner.name,
-    title: requestTitle(result.categoryLabel),
+    anonymousMode: Boolean(anonymousMode),
+    anonymousUsername: anonymousMode ? String(anonymousUsername || '').trim() : '',
+    title: result.title || requestTitle(result.categoryLabel),
     description: String(description || '').trim(),
     answers,
+    selectedConcerns,
+    categoryAnswers,
+    overallImpact,
     category: result.categoryLabel,
     categoryKey: result.categoryKey,
     priority: result.priority,
     department: result.department,
     related: result.related || [],
+    referrals: normalisedReferrals,
+    documentPermissions,
     explanation: result.explanation || '',
     humanRequested: Boolean(humanRequested),
     escalated: Boolean(result.escalated),
@@ -212,8 +282,10 @@ export async function createRequest({ owner, description, answers = [], result, 
         status: 'Submitted',
         text: humanRequested
           ? 'Request submitted. The student asked for human assistance.'
-          : 'Request submitted and routed to the recommended department.',
-        by: owner.name,
+          : normalisedReferrals.length > 1
+            ? `Coordinated support plan submitted across ${normalisedReferrals.length} departments.`
+            : 'Request submitted and routed to the recommended department.',
+        by: actorLabel,
         internal: false,
       },
     ],
@@ -222,6 +294,22 @@ export async function createRequest({ owner, description, answers = [], result, 
 
   await writeOne('requests', request)
   return normaliseRequest(request)
+}
+
+/**
+ * Check if an anonymous username is already used by another account or request
+ * in local prototype storage.
+ */
+export async function isAnonymousUsernameTaken(username, currentOwnerId = '') {
+  const candidate = String(username || '').trim().toLowerCase()
+  if (!candidate) return false
+  const all = await listRequests()
+  return all.some(
+    (request) =>
+      request.anonymousUsername &&
+      request.anonymousUsername.trim().toLowerCase() === candidate &&
+      request.ownerId !== currentOwnerId,
+  )
 }
 
 async function patchRequest(id, patcher) {
@@ -262,7 +350,46 @@ export async function updateStatus(id, status, actor = 'Student Support Team', n
   })
 }
 
-export async function addStudentUpdate(id, text, actor = 'Student Support Team') {
+export async function updateReferralStatus(
+  id,
+  department,
+  referralStatus,
+  actor = 'Student Support Team',
+  note = '',
+) {
+  if (!REFERRAL_STATUSES.includes(referralStatus)) return null
+  return patchRequest(id, (request) => {
+    const at = nowIso()
+    const referrals = (request.referrals || []).map((ref) =>
+      ref.department === department
+        ? { ...ref, status: referralStatus, updatedAt: at }
+        : ref,
+    )
+    const overallStatus = referrals.length ? deriveOverallStatus(referrals) : request.status
+    return {
+      ...request,
+      status: overallStatus,
+      referrals,
+      updatedAt: at,
+      history: sortHistory([
+        ...request.history,
+        {
+          id: uid(),
+          at,
+          type: 'status',
+          status: overallStatus,
+          referralStatus,
+          department,
+          text: note || `${department} updated status to ${referralStatus}.`,
+          by: actor,
+          internal: false,
+        },
+      ]),
+    }
+  })
+}
+
+export async function addStudentUpdate(id, text, actor = 'Student Support Team', department = '') {
   const message = String(text || '').trim()
   if (!message) return null
   return patchRequest(id, (request) => {
@@ -276,6 +403,7 @@ export async function addStudentUpdate(id, text, actor = 'Student Support Team')
           id: uid(),
           at,
           type: 'update',
+          department: department || undefined,
           text: message,
           by: actor,
           internal: false,
@@ -285,7 +413,7 @@ export async function addStudentUpdate(id, text, actor = 'Student Support Team')
   })
 }
 
-export async function addInternalNote(id, text, actor = 'Support Coordinator') {
+export async function addInternalNote(id, text, actor = 'Support Coordinator', department = '') {
   const message = String(text || '').trim()
   if (!message) return null
   return patchRequest(id, (request) => {
@@ -299,6 +427,7 @@ export async function addInternalNote(id, text, actor = 'Support Coordinator') {
           id: uid(),
           at,
           type: 'note',
+          department: department || undefined,
           text: message,
           by: actor,
           internal: true,
@@ -308,7 +437,7 @@ export async function addInternalNote(id, text, actor = 'Support Coordinator') {
   })
 }
 
-export async function addAttachments(requestId, files) {
+export async function addAttachments(requestId, files, permissionsByIndex = []) {
   const list = Array.from(files || [])
   if (!list.length) return null
   const createdAt = nowIso()
@@ -326,10 +455,36 @@ export async function addAttachments(requestId, files) {
 
   return patchRequest(requestId, (request) => {
     const metadata = records.map(({ blob, ...rest }) => rest)
+    const nextDocPerms = { ...(request.documentPermissions || {}) }
+
+    records.forEach((record, index) => {
+      const perms = permissionsByIndex[index]
+      if (perms && typeof perms === 'object') {
+        nextDocPerms[record.id] = { ...perms }
+      }
+    })
+
+    const nextReferrals = (request.referrals || []).map((ref) => {
+      const approvedIds = new Set(ref.approvedDocumentIds || [])
+      records.forEach((record, index) => {
+        if (permissionsByIndex[index]?.[ref.department]) {
+          approvedIds.add(record.id)
+        }
+      })
+      return { ...ref, approvedDocumentIds: Array.from(approvedIds) }
+    })
+
+    const actorLabel =
+      request.anonymousMode && request.anonymousUsername
+        ? request.anonymousUsername
+        : request.ownerName
+
     return {
       ...request,
       updatedAt: createdAt,
       attachments: [...request.attachments, ...metadata],
+      documentPermissions: nextDocPerms,
+      referrals: nextReferrals,
       history: sortHistory([
         ...request.history,
         {
@@ -337,7 +492,7 @@ export async function addAttachments(requestId, files) {
           at: createdAt,
           type: 'attachment',
           text: `${records.length} document${records.length === 1 ? '' : 's'} attached to this request.`,
-          by: request.ownerName,
+          by: actorLabel,
           internal: false,
         },
       ]),

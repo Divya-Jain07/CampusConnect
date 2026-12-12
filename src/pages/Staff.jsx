@@ -1,8 +1,10 @@
 import {
   ArrowRight,
+  Building2,
   CheckCircle2,
   ClipboardList,
   Clock3,
+  EyeOff,
   Inbox,
   Loader,
   Search,
@@ -12,21 +14,40 @@ import {
 import { useMemo, useState } from 'react'
 import { PriorityBadge } from '../components/Badges.jsx'
 import { formatDate } from '../utils/format.js'
-import { getStatusCounts } from '../utils/requestHelpers.js'
-import { DEPARTMENTS, PRIORITIES, STATUSES } from '../utils/constants.js'
+import {
+  getApprovedAttachmentsForDepartment,
+  getDepartmentDisplayIdentity,
+  getRequestReferrals,
+  getStatusCounts,
+} from '../utils/requestHelpers.js'
+import { DEPARTMENTS, PRIORITIES, REFERRAL_STATUSES, STATUSES } from '../utils/constants.js'
 
 const ALL = 'All'
 
-export default function Staff({ user, requests, onStatusChange, onOpenRequest }) {
+export default function Staff({
+  user,
+  requests,
+  department = ALL,
+  onDepartmentChange,
+  onStatusChange,
+  onReferralStatusChange,
+  onOpenRequest,
+}) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState(ALL)
   const [priority, setPriority] = useState(ALL)
-  const [department, setDepartment] = useState(ALL)
   const [urgentOnly, setUrgentOnly] = useState(false)
   const [updatingId, setUpdatingId] = useState('')
 
+  const departmentScopedRequests = useMemo(() => {
+    if (department === ALL) return requests
+    return requests.filter((request) =>
+      getRequestReferrals(request).some((ref) => ref.department === department),
+    )
+  }, [requests, department])
+
   const counts = useMemo(() => {
-    const summary = getStatusCounts(requests)
+    const summary = getStatusCounts(departmentScopedRequests)
     return {
       total: summary.total,
       pending: summary.pending,
@@ -35,21 +56,24 @@ export default function Staff({ user, requests, onStatusChange, onOpenRequest })
       high: summary.high,
       urgent: summary.urgent,
     }
-  }, [requests])
+  }, [departmentScopedRequests])
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase()
-    return requests.filter((request) => {
+    return departmentScopedRequests.filter((request) => {
       if (urgentOnly && request.priority !== 'Urgent') return false
       if (status !== ALL && request.status !== status) return false
       if (priority !== ALL && request.priority !== priority) return false
-      if (department !== ALL && request.department !== department) return false
       if (!term) return true
-      return `${request.id} ${request.ownerName} ${request.description} ${request.category} ${request.department}`
+      const identity = getDepartmentDisplayIdentity(request)
+      const deptNames = getRequestReferrals(request)
+        .map((ref) => ref.department)
+        .join(' ')
+      return `${request.id} ${identity} ${request.description} ${request.category} ${deptNames}`
         .toLowerCase()
         .includes(term)
     })
-  }, [requests, status, priority, department, urgentOnly, search])
+  }, [departmentScopedRequests, status, priority, urgentOnly, search])
 
   const filtersActive =
     Boolean(search.trim()) || status !== ALL || priority !== ALL || department !== ALL || urgentOnly
@@ -58,13 +82,17 @@ export default function Staff({ user, requests, onStatusChange, onOpenRequest })
     setSearch('')
     setStatus(ALL)
     setPriority(ALL)
-    setDepartment(ALL)
+    onDepartmentChange?.(ALL)
     setUrgentOnly(false)
   }
 
-  async function changeStatus(id, next) {
-    setUpdatingId(id)
-    await onStatusChange(id, next)
+  async function changeStatus(request, next) {
+    setUpdatingId(request.id)
+    if (department !== ALL && request.referrals?.length > 0 && onReferralStatusChange) {
+      await onReferralStatusChange(request.id, department, next)
+    } else {
+      await onStatusChange(request.id, next)
+    }
     setUpdatingId('')
   }
 
@@ -164,19 +192,22 @@ export default function Staff({ user, requests, onStatusChange, onOpenRequest })
             ))}
           </select>
 
-          <select
-            value={department}
-            onChange={(event) => setDepartment(event.target.value)}
-            aria-label="Filter by department"
-            className="h-10 max-w-[220px] rounded-full border border-line bg-white px-3 text-xs font-medium text-ink focus:border-teal-700/40 focus:outline-none"
-          >
-            <option value={ALL}>All departments</option>
-            {DEPARTMENTS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-1.5 rounded-full border border-teal-800/20 bg-mint/60 px-3 py-1.5">
+            <Building2 className="h-3.5 w-3.5 text-teal-800" />
+            <select
+              value={department}
+              onChange={(event) => onDepartmentChange?.(event.target.value)}
+              aria-label="Acting department view"
+              className="max-w-[200px] bg-transparent text-xs font-semibold text-teal-950 focus:outline-none"
+            >
+              <option value={ALL}>All departments (Coordinator)</option>
+              {DEPARTMENTS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <button
             type="button"
@@ -237,62 +268,92 @@ export default function Staff({ user, requests, onStatusChange, onOpenRequest })
                 </tr>
               </thead>
               <tbody>
-                {visible.map((request) => (
-                  <tr
-                    key={request.id}
-                    onClick={() => onOpenRequest(request)}
-                    className={`cursor-pointer border-t border-line/70 align-top transition-colors hover:bg-ivory/70 ${
-                      request.priority === 'Urgent' ? 'bg-[#FDF4F4]' : ''
-                    }`}
-                  >
-                    <td className="whitespace-nowrap px-4 py-3.5">
-                      <p className="font-mono text-[12px] font-semibold text-teal-900">
-                        {request.id}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-muted">{request.title}</p>
-                      {request.attachments?.length > 0 && (
-                        <p className="mt-0.5 text-[10px] text-muted">
-                          {request.attachments.length} document
-                          {request.attachments.length === 1 ? '' : 's'}
-                        </p>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[12px] text-ink/80">
-                      {request.ownerName}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[12px] text-ink/80">
-                      {request.category}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5">
-                      <PriorityBadge priority={request.priority} />
-                    </td>
-                    <td className="px-4 py-3.5 text-[12px] text-ink/80">{request.department}</td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-muted">
-                      {formatDate(request.updatedAt)}
-                    </td>
-                    <td
-                      className="whitespace-nowrap px-4 py-3.5"
-                      onClick={(event) => event.stopPropagation()}
+                {visible.map((request) => {
+                  const identity = getDepartmentDisplayIdentity(request)
+                  const referrals = getRequestReferrals(request)
+                  const activeReferral =
+                    department !== ALL
+                      ? referrals.find((ref) => ref.department === department)
+                      : null
+                  const visibleDocs =
+                    department !== ALL
+                      ? getApprovedAttachmentsForDepartment(request, department)
+                      : request.attachments || []
+                  const isReferralMode = Boolean(activeReferral && request.referrals?.length > 0)
+                  const currentStatus = isReferralMode ? activeReferral.status : request.status
+                  const statusOptions = isReferralMode ? REFERRAL_STATUSES : STATUSES
+
+                  return (
+                    <tr
+                      key={request.id}
+                      onClick={() => onOpenRequest(request)}
+                      className={`cursor-pointer border-t border-line/70 align-top transition-colors hover:bg-ivory/70 ${
+                        request.priority === 'Urgent' ? 'bg-[#FDF4F4]' : ''
+                      }`}
                     >
-                      <select
-                        value={request.status}
-                        onChange={(event) => changeStatus(request.id, event.target.value)}
-                        disabled={updatingId === request.id}
-                        aria-label={`Status for ${request.id}`}
-                        className="h-8 rounded-full border border-line bg-white px-2 text-[11px] font-medium text-ink focus:border-teal-700/40 focus:outline-none"
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <p className="font-mono text-[12px] font-semibold text-teal-900">
+                          {request.id}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">{request.title}</p>
+                        {visibleDocs.length > 0 && (
+                          <p className="mt-0.5 text-[10px] text-muted">
+                            {visibleDocs.length} approved document
+                            {visibleDocs.length === 1 ? '' : 's'}
+                          </p>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[12px] text-ink/80">
+                        <span className="inline-flex items-center gap-1.5">
+                          {request.anonymousMode && (
+                            <EyeOff
+                              className="h-3.5 w-3.5 text-teal-800"
+                              aria-label="Anonymous student"
+                            />
+                          )}
+                          <span>{identity}</span>
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[12px] text-ink/80">
+                        {activeReferral
+                          ? activeReferral.approvedInfo?.concerns?.join(', ') || request.category
+                          : request.category}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <PriorityBadge priority={request.priority} />
+                      </td>
+                      <td className="px-4 py-3.5 text-[12px] text-ink/80">
+                        {department !== ALL
+                          ? department
+                          : referrals.map((ref) => ref.department).join(', ')}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-muted">
+                        {formatDate(request.updatedAt)}
+                      </td>
+                      <td
+                        className="whitespace-nowrap px-4 py-3.5"
+                        onClick={(event) => event.stopPropagation()}
                       >
-                        {STATUSES.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <ArrowRight className="h-4 w-4 text-muted" />
-                    </td>
-                  </tr>
-                ))}
+                        <select
+                          value={currentStatus}
+                          onChange={(event) => changeStatus(request, event.target.value)}
+                          disabled={updatingId === request.id}
+                          aria-label={`Status for ${request.id}`}
+                          className="h-8 rounded-full border border-line bg-white px-2 text-[11px] font-medium text-ink focus:border-teal-700/40 focus:outline-none"
+                        >
+                          {statusOptions.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <ArrowRight className="h-4 w-4 text-muted" />
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
